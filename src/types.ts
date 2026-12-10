@@ -147,6 +147,8 @@ export interface Task {
   latitude?: number | null
   longitude?: number | null
   within_geofence?: boolean | null
+  /** Where the location came from: the photo itself, the phone's GPS, or an admin by hand. */
+  location_source?: 'photo' | 'device' | 'manual' | null
   required_photos: number
   service_type?: ServiceType | string | null
   detail_form?: 'driver' | 'gym' | null

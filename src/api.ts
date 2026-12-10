@@ -356,7 +356,6 @@ export async function createTeamMember(payload: {
   return data
 }
 
-
 /** Removes an executor or supervisor (they lose access). Re-adding the phone restores them. */
 export async function deleteTeamMember(id: string) {
   const { data } = await api.delete<{ ok: boolean; role: string; open_tasks: number }>(
@@ -365,8 +364,15 @@ export async function deleteTeamMember(id: string) {
   return data
 }
 
+
 export async function getTask(id: string, opts?: { silent?: boolean }) {
   const { data } = await api.get<Task>(`/tasks/${id}`, opts?.silent ? silent : undefined)
+  return data
+}
+
+/** Admins only: set or correct a task's location by hand. */
+export async function setTaskLocation(taskId: string, latitude: number, longitude: number) {
+  const { data } = await api.put<Task>(`/tasks/${taskId}/location`, { latitude, longitude })
   return data
 }
 
@@ -544,8 +550,8 @@ export async function exportCampaignPdf(campaignId: string) {
 export async function uploadProofFast(
   taskId: string,
   file: File,
-  latitude: number,
-  longitude: number,
+  latitude: number | null,
+  longitude: number | null,
   slot: string,
   capturedAt?: Date,
   opts?: { quiet?: boolean }

@@ -14,6 +14,7 @@ import { acquireCameraStream, CameraCapture } from '../components/CameraCapture'
 import { GlobalLoaderInline } from '../components/GlobalLoader'
 import { LocationMap } from '../components/LocationMap'
 import { ProofThumbGrid } from '../components/ProofThumbGrid'
+import { TaskLocationModal } from '../components/TaskLocationModal'
 import type { Campaign, ProofImage, Task } from '../types'
 import {
   CAPTURE_SLOTS,
@@ -83,6 +84,7 @@ export function TaskDetailPage() {
   // Creative: photo taken but not sent yet, so the executor can review it and submit.
   const [creativeDraft, setCreativeDraft] = useState<{ file: File; url: string; slot: string } | null>(null)
   const [verdictBusy, setVerdictBusy] = useState(false)
+  const [locationModalOpen, setLocationModalOpen] = useState(false)
   const isSupervisor = user?.role === 'supervisor'
   const isManager = user?.role === 'manager'
   const isExecutor = user?.role === 'executor'
@@ -206,13 +208,12 @@ export function TaskDetailPage() {
     }
   }, [])
 
+  // The phone's live GPS only. The server prefers the location stored in the photo itself
+  // and rejects an executor's photo when neither is available.
   const coords = useCallback(() => {
     const geo = geoRef.current
-    return {
-      lat: geo?.lat ?? task?.latitude ?? campaign?.center_latitude ?? 0,
-      lng: geo?.lng ?? task?.longitude ?? campaign?.center_longitude ?? 0,
-    }
-  }, [task?.latitude, task?.longitude, campaign?.center_latitude, campaign?.center_longitude])
+    return { lat: geo?.lat ?? null, lng: geo?.lng ?? null }
+  }, [])
 
   const uploadFileToSlot = useCallback(
     async (file: File, slot: string) => {
@@ -265,21 +266,8 @@ export function TaskDetailPage() {
         }
       }
 
+      // Without phone GPS the upload still goes ahead: the photo may carry its own location.
       const { lat, lng } = coords()
-      if (
-        isExecutor &&
-        !isCreativeTask &&
-        (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0))
-      ) {
-        pendingProofsRef.current.delete(slot)
-        setTask((prev) =>
-          prev
-            ? { ...prev, proof_images: prev.proof_images.filter((p) => p.slot !== slot) }
-            : prev
-        )
-        showError('Waiting for GPS — move outdoors or try again')
-        return
-      }
 
       const optimistic: ProofImage = {
         ...placeholder,
@@ -546,6 +534,9 @@ export function TaskDetailPage() {
     Number.isFinite(previewLat) &&
     Number.isFinite(previewLng)
 
+  // Admins can set or correct any task's location by hand.
+  const canSetLocation = isManager
+
   return (
     <div className={`page${canCapture ? ' executor-task-page' : ''}`}>
       {canCapture && (
@@ -610,6 +601,27 @@ export function TaskDetailPage() {
               <strong className="coords-inline">
                 {task.longitude != null ? task.longitude.toFixed(6) : '—'}
               </strong>
+            </div>
+            <div>
+              <span className="meta-label">Location</span>
+              <strong>
+                {task.latitude == null
+                  ? 'Not recorded'
+                  : task.location_source === 'manual'
+                    ? 'Set by admin'
+                    : task.location_source === 'device'
+                      ? 'Phone GPS'
+                      : 'From photo'}
+              </strong>
+              {canSetLocation && (
+                <button
+                  type="button"
+                  className="btn secondary small"
+                  onClick={() => setLocationModalOpen(true)}
+                >
+                  {task.latitude == null ? 'Set location' : 'Edit location'}
+                </button>
+              )}
             </div>
             {task.within_geofence != null && (
               <div>
@@ -1114,6 +1126,15 @@ export function TaskDetailPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {locationModalOpen && (
+        <TaskLocationModal
+          task={task}
+          campaign={campaign}
+          onClose={() => setLocationModalOpen(false)}
+          onSaved={applyServerTask}
+        />
       )}
     </div>
   )

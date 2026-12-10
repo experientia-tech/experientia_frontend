@@ -5,8 +5,8 @@ import { parseApiError } from './apiError'
 type UploadJob = {
   taskId: string
   file: File
-  lat: number
-  lng: number
+  lat: number | null
+  lng: number | null
   slot: string
   capturedAt: Date
   onSuccess?: (proof: ProofImage) => void

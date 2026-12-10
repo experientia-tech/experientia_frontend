@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   createBrand,
   createTeamMember,
+  deleteTeamMember,
   listBrands,
   listTeam,
   updateBrand,
@@ -21,7 +22,7 @@ import {
 type TeamTab = 'brands' | 'supervisors' | 'executors'
 
 export function TeamPage() {
-  const { showSuccess, showError } = useUI()
+  const { showSuccess, showError, showInfo } = useUI()
   const [tab, setTab] = useState<TeamTab>('brands')
   const [members, setMembers] = useState<TeamMember[]>([])
   const [brands, setBrands] = useState<Brand[]>([])
@@ -137,6 +138,34 @@ export function TeamPage() {
       setExPhone('')
       showSuccess('Executor added')
       await reload()
+    } catch {
+      // API errors shown globally
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onDeleteMember = async (m: TeamMember) => {
+    const label = m.role.toLowerCase() === 'supervisor' ? 'supervisor' : 'executor'
+    const ok = window.confirm(
+      `Delete ${label} ${m.full_name} (${m.phone})?\n\n` +
+        'They will lose access and be removed from all campaigns' +
+        (label === 'supervisor' ? ' and brands' : '') +
+        '. You can add the same phone number again later, as an executor or a supervisor.'
+    )
+    if (!ok) return
+    setBusy(true)
+    try {
+      const res = await deleteTeamMember(m.id)
+      await reload()
+      if (res.open_tasks > 0) {
+        showInfo(
+          `${m.full_name} was deleted. ${res.open_tasks} unfinished task(s) are still assigned ` +
+            'to them. Reassign executors on those campaigns to move the tasks.'
+        )
+      } else {
+        showSuccess(`${m.full_name} was deleted`)
+      }
     } catch {
       // API errors shown globally
     } finally {
@@ -350,6 +379,8 @@ export function TeamPage() {
               brands={brands}
               emptyLabel="No supervisors yet"
               showBrand
+              busy={busy}
+              onDelete={(m) => void onDeleteMember(m)}
             />
           </section>
         </div>
@@ -400,6 +431,8 @@ export function TeamPage() {
               brands={brands}
               emptyLabel="No executors yet"
               showBrand={false}
+              busy={busy}
+              onDelete={(m) => void onDeleteMember(m)}
             />
           </section>
         </div>
@@ -413,13 +446,17 @@ function PeopleTable({
   brands,
   emptyLabel,
   showBrand,
+  busy,
+  onDelete,
 }: {
   members: TeamMember[]
   brands: Brand[]
   emptyLabel: string
   showBrand: boolean
+  busy: boolean
+  onDelete: (m: TeamMember) => void
 }) {
-  const cols = showBrand ? 3 : 2
+  const cols = showBrand ? 4 : 3
   return (
     <div className="table-wrap">
       <table>
@@ -428,6 +465,7 @@ function PeopleTable({
             <th>Name</th>
             <th>Phone</th>
             {showBrand && <th>Brand</th>}
+            <th aria-label="Actions" />
           </tr>
         </thead>
         <tbody>
@@ -454,6 +492,16 @@ function PeopleTable({
                       </span>
                     </td>
                   )}
+                  <td>
+                    <button
+                      type="button"
+                      className="btn danger"
+                      disabled={busy}
+                      onClick={() => onDelete(m)}
+                    >
+                      Delete
+                    </button>
+                  </td>
                 </tr>
               )
             })

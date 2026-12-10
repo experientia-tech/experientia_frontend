@@ -357,6 +357,14 @@ export async function createTeamMember(payload: {
 }
 
 
+/** Removes an executor or supervisor (they lose access). Re-adding the phone restores them. */
+export async function deleteTeamMember(id: string) {
+  const { data } = await api.delete<{ ok: boolean; role: string; open_tasks: number }>(
+    `/team/${id}`
+  )
+  return data
+}
+
 export async function getTask(id: string, opts?: { silent?: boolean }) {
   const { data } = await api.get<Task>(`/tasks/${id}`, opts?.silent ? silent : undefined)
   return data
